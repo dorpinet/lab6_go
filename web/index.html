@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Realtime Gateway</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 20px auto; }
+    .box { border: 1px solid #aaa; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+    #log { height: 200px; overflow-y: auto; background: #f4f4f4; padding: 6px; font-size: 14px; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <h1>Realtime Gateway</h1>
+
+  <div class="box">
+    <h2>Telemetry (SSE)</h2>
+    <p>Time: <b id="t">-</b></p>
+    <p>Goroutines: <b id="g">-</b></p>
+    <p>Memory: <b id="m">-</b> KB</p>
+  </div>
+
+  <div class="box">
+    <h2>Chat (WebSocket)</h2>
+    <label>Room:
+      <select id="room">
+        <option value="general">general</option>
+        <option value="alerts">alerts</option>
+      </select>
+    </label>
+    <button id="conn">Connect</button>
+    <div id="log"></div>
+    <input id="msg" placeholder="message..." style="width:70%">
+    <button id="send">Send</button>
+  </div>
+
+<script>
+  const es = new EventSource('/api/v1/metrics/stream');
+  es.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    document.getElementById('t').textContent = d.time;
+    document.getElementById('g').textContent = d.goroutines;
+    document.getElementById('m').textContent = d.alloc_kb;
+  };
+
+  let ws = null;
+  const logEl = document.getElementById('log');
+
+  function addLog(txt) {
+    const el = document.createElement('div');
+    el.textContent = txt;
+    logEl.appendChild(el);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  document.getElementById('conn').onclick = () => {
+    if (ws) ws.close();
+    const room = document.getElementById('room').value;
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(proto + '://' + location.host + '/api/v1/ws?room=' + room);
+    ws.onopen = () => addLog('connected to [' + room + ']');
+    ws.onclose = () => addLog('connection closed');
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      addLog('[' + m.room + '] ' + m.from + ': ' + m.text);
+    };
+  };
+
+  function sendMsg() {
+    const inp = document.getElementById('msg');
+    if (ws && ws.readyState === WebSocket.OPEN && inp.value.trim()) {
+      ws.send(inp.value);
+      inp.value = '';
+    }
+  }
+
+  document.getElementById('send').onclick = sendMsg;
+  document.getElementById('msg').onkeydown = (e) => {
+    if (e.key === 'Enter') sendMsg();
+  };
+</script>
+</body>
+</html>
